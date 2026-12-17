@@ -102,7 +102,10 @@ TOKENS = (
 )
 
 TAU = math.tau
-WORKERS = 1 if sys.platform == "emscripten" else min(5, os.cpu_count() or 1)
+WEB_BUILD = sys.platform == "emscripten"
+WORKERS = 1 if WEB_BUILD else min(5, os.cpu_count() or 1)
+if WEB_BUILD:
+    INTRO_DOTS = 8000
 POINTS_PER_WORKER = 30000
 PAPER_GRAIN = 1.5
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
@@ -659,7 +662,7 @@ class Scene:
         self.cols, self.rows = math.ceil(width / cell_w), math.ceil(height / cell_h)
         self.cx, self.cy = width / 2, height / 2
         self.focal = width * CAMERA_DISTANCE / VIEW_WIDTH
-        coarse = 0.80 * cell_w / self.focal * CAMERA_DISTANCE
+        coarse = (1.44 if WEB_BUILD else 0.80) * cell_w / self.focal * CAMERA_DISTANCE
         spacing = coarse / CLOSEUP_ZOOM
 
         lily_dirs, rose_dirs = arrange()
@@ -687,8 +690,8 @@ class Scene:
         self.chunk_center, self.chunk_axis = (np.array(a, np.float32) for a in (centers, axes))
         self.chunk_radius, self.chunk_hidden = np.array(radii), np.array(hidden)
         self.chunk_paper = self.material[np.array(self.chunk_start)] == PAPER_M
-        self.pool = ThreadPoolExecutor(WORKERS)
-        self.detail = 1.0
+        self.pool = None if WEB_BUILD else ThreadPoolExecutor(WORKERS)
+        self.detail = PREVIEW_DETAIL if WEB_BUILD else 1.0
         self.hero = self.lilies.origins[CLOSEUP_LILY] + self.lilies.frames[CLOSEUP_LILY, 1] * 0.45
         self.intro = Intro((width, height), *self._intro_plan(), self._trail(), INTRO_DOTS)
 
@@ -1062,6 +1065,14 @@ async def main() -> None:
     os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
     pygame.init()
     try:
+        screen = pygame.display.set_mode((720, 1280))
+        pygame.display.set_caption("Flowers4U - preparando ramo...")
+        screen.fill(BACKGROUND)
+        font = pygame.font.Font(None, 42)
+        message = font.render("Flowers4U  |  preparando flores...", True, (255, 220, 235))
+        screen.blit(message, message.get_rect(center=(360, 640)))
+        pygame.display.flip()
+        await asyncio.sleep(0)
         await run_interactive(720, 1280)
     finally:
         pygame.quit()
